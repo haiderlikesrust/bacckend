@@ -1,0 +1,14 @@
+node_modules
+dist
+uploads
+.env
+.env.*
+!.env.example
+*.log
+.git
+.gitignore
+.DS_Store
+coverage
+*.md
+# keep Dockerfile in context; compose file is optional to ignore
+docker-compose.override.yml

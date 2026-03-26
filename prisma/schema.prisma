@@ -1,0 +1,418 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Tier {
+  bronze
+  silver
+  gold
+  platinum
+  diamond
+}
+
+enum MealType {
+  breakfast
+  lunch
+  dinner
+  snack
+}
+
+enum LogSource {
+  ai_scan
+  manual
+  barcode
+}
+
+enum PostType {
+  meal_log
+  achievement
+  challenge_result
+  general
+}
+
+enum CommunityRole {
+  member
+  moderator
+  admin
+}
+
+enum PvpType {
+  calorie_goal
+  protein_goal
+  streak
+  weight_loss
+  custom
+}
+
+enum PvpStatus {
+  pending
+  active
+  completed
+  declined
+}
+
+enum NotificationType {
+  like
+  comment
+  follow
+  challenge_invite
+  challenge_update
+  achievement
+  community_invite
+}
+
+enum BadgeConditionType {
+  first_meal
+  streak_days
+  protein_streak_days
+  post_count
+  pvp_wins
+  daily_macros_met
+  community_active_days
+}
+
+model User {
+  id            String    @id @default(uuid()) @db.Uuid
+  username      String    @unique
+  email         String    @unique
+  passwordHash  String?   @map("password_hash")
+  avatarUrl     String?   @map("avatar_url")
+  bio           String?
+  streakCount   Int       @default(0) @map("streak_count")
+  longestStreak Int       @default(0) @map("longest_streak")
+  totalXp       Int       @default(0) @map("total_xp")
+  tier          Tier      @default(bronze)
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  refreshTokens          RefreshToken[]
+  nutritionLogs          NutritionLog[]
+  nutritionGoal          NutritionGoal?
+  posts                  Post[]
+  comments               Comment[]
+  likes                  Like[]
+  followers              Follow[]       @relation("Followee")
+  following              Follow[]       @relation("Follower")
+  communitiesCreated     Community[]    @relation("CommunityCreator")
+  communityMemberships   CommunityMember[]
+  communityPosts         CommunityPost[]
+  notifications          Notification[]
+  userBadges             UserBadge[]
+  xpEvents               XpEvent[]
+  userDevices            UserDevice[]
+  scanEvents             ScanEvent[]
+
+  challengesAsChallenger PvpChallenge[] @relation("Challenger")
+  challengesAsOpponent   PvpChallenge[] @relation("Opponent")
+  challengesWon          PvpChallenge[] @relation("Winner")
+  pvpProgress            PvpProgress[]
+
+  proteinStreakDays      Int            @default(0) @map("protein_streak_days")
+  postCountForBadges     Int            @default(0) @map("post_count_badges")
+  pvpWinsCount           Int            @default(0) @map("pvp_wins_count")
+
+  communityActivity      UserCommunityActivity[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  tokenHash String   @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model NutritionLog {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  loggedAt   DateTime  @map("logged_at")
+  mealType   MealType  @map("meal_type")
+  foodName   String    @map("food_name")
+  calories   Int
+  proteinG   Float     @map("protein_g")
+  carbsG     Float     @map("carbs_g")
+  fatG       Float     @map("fat_g")
+  fiberG     Float     @default(0) @map("fiber_g")
+  imageUrl   String?   @map("image_url")
+  source     LogSource
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  posts Post[]
+
+  @@index([userId, loggedAt])
+  @@map("nutrition_logs")
+}
+
+model NutritionGoal {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @unique @map("user_id") @db.Uuid
+  calorieTarget  Int      @map("calorie_target")
+  proteinTarget  Float    @map("protein_target")
+  carbTarget     Float    @map("carb_target")
+  fatTarget      Float    @map("fat_target")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("nutrition_goals")
+}
+
+model Post {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  type            PostType
+  contentText     String?   @map("content_text")
+  imageUrl        String?   @map("image_url")
+  nutritionLogId  String?   @map("nutrition_log_id") @db.Uuid
+  likesCount      Int       @default(0) @map("likes_count")
+  commentsCount   Int       @default(0) @map("comments_count")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  nutritionLog NutritionLog? @relation(fields: [nutritionLogId], references: [id], onDelete: SetNull)
+  comments     Comment[]
+  likes        Like[]
+
+  @@index([userId, createdAt])
+  @@map("posts")
+}
+
+model Comment {
+  id        String   @id @default(uuid()) @db.Uuid
+  postId    String   @map("post_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  body      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([postId])
+  @@map("comments")
+}
+
+model Like {
+  postId    String   @map("post_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([postId, userId])
+  @@index([postId])
+  @@map("likes")
+}
+
+model Follow {
+  followerId  String   @map("follower_id") @db.Uuid
+  followeeId  String   @map("followee_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  follower User @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  followee User @relation("Followee", fields: [followeeId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followeeId])
+  @@index([followerId])
+  @@index([followeeId])
+  @@map("follows")
+}
+
+model Community {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique
+  description String?
+  avatarUrl   String?  @map("avatar_url")
+  createdById String   @map("created_by") @db.Uuid
+  memberCount Int      @default(0) @map("member_count")
+  isPrivate   Boolean  @default(false) @map("is_private")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  createdBy User              @relation("CommunityCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  members   CommunityMember[]
+  posts     CommunityPost[]
+  userActivity UserCommunityActivity[]
+
+  @@map("communities")
+}
+
+model CommunityMember {
+  communityId String         @map("community_id") @db.Uuid
+  userId      String         @map("user_id") @db.Uuid
+  role        CommunityRole  @default(member)
+  joinedAt    DateTime       @default(now()) @map("joined_at")
+
+  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([communityId, userId])
+  @@index([userId])
+  @@map("community_members")
+}
+
+model CommunityPost {
+  id            String   @id @default(uuid()) @db.Uuid
+  communityId   String   @map("community_id") @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  contentText   String?  @map("content_text")
+  imageUrl      String?  @map("image_url")
+  likesCount    Int      @default(0) @map("likes_count")
+  commentsCount Int      @default(0) @map("comments_count")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([communityId, createdAt])
+  @@map("community_posts")
+}
+
+model PvpChallenge {
+  id            String     @id @default(uuid()) @db.Uuid
+  challengerId  String     @map("challenger_id") @db.Uuid
+  opponentId    String     @map("opponent_id") @db.Uuid
+  type          PvpType
+  durationDays  Int        @map("duration_days")
+  targetValue   Float?     @map("target_value")
+  customRules   Json?      @map("custom_rules")
+  startDate     DateTime?  @map("start_date")
+  endDate       DateTime?  @map("end_date")
+  status        PvpStatus  @default(pending)
+  winnerId      String?    @map("winner_id") @db.Uuid
+  createdAt     DateTime   @default(now()) @map("created_at")
+
+  challenger User         @relation("Challenger", fields: [challengerId], references: [id], onDelete: Cascade)
+  opponent   User         @relation("Opponent", fields: [opponentId], references: [id], onDelete: Cascade)
+  winner     User?        @relation("Winner", fields: [winnerId], references: [id], onDelete: SetNull)
+  progress   PvpProgress[]
+
+  @@index([challengerId, status])
+  @@index([opponentId, status])
+  @@map("pvp_challenges")
+}
+
+model PvpProgress {
+  id           String   @id @default(uuid()) @db.Uuid
+  challengeId  String   @map("challenge_id") @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  currentValue Float    @map("current_value")
+  recordedAt   DateTime @default(now()) @map("recorded_at")
+
+  challenge PvpChallenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([challengeId, userId])
+  @@map("pvp_progress")
+}
+
+model Badge {
+  id             String              @id @default(uuid()) @db.Uuid
+  name           String              @unique
+  description    String?
+  iconUrl        String?             @map("icon_url")
+  xpReward       Int                 @default(0) @map("xp_reward")
+  conditionType  BadgeConditionType  @map("condition_type")
+  conditionValue Int                 @map("condition_value")
+
+  userBadges UserBadge[]
+
+  @@map("badges")
+}
+
+model UserBadge {
+  userId   String   @map("user_id") @db.Uuid
+  badgeId  String   @map("badge_id") @db.Uuid
+  earnedAt DateTime @default(now()) @map("earned_at")
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badge Badge @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+
+  @@id([userId, badgeId])
+  @@map("user_badges")
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  type      NotificationType
+  title     String
+  body      String
+  payload   Json?
+  isRead    Boolean          @default(false) @map("is_read")
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt, isRead])
+  @@map("notifications")
+}
+
+model XpEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  amount    Int
+  reason    String
+  refType   String?  @map("ref_type")
+  refId     String?  @map("ref_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("xp_events")
+}
+
+model UserDevice {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  token     String
+  platform  String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, token])
+  @@index([userId])
+  @@map("user_devices")
+}
+
+model ScanEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  imageHash  String   @map("image_hash")
+  latencyMs  Int?     @map("latency_ms")
+  model      String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("scan_events")
+}
+
+model UserCommunityActivity {
+  userId         String    @map("user_id") @db.Uuid
+  communityId    String    @map("community_id") @db.Uuid
+  activeStreak   Int       @default(0) @map("active_streak")
+  lastActiveDate DateTime? @map("last_active_date") @db.Date
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+
+  @@id([userId, communityId])
+  @@map("user_community_activity")
+}
